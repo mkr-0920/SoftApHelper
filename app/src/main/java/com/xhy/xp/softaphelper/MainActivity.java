@@ -26,15 +26,18 @@ public class MainActivity extends Activity {
         StringBuilder sb = new StringBuilder("Installed App (if not found, select android):\n");
         for (String pkgName : pkgNameList) {
             if (isInstalled(pkgName)) {
-                sb.append(pkgName);
+                sb.append(pkgName).append('\n');
             }
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S_V2){
-            sb.append("5G channel and bandwidth lock enabled!");
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU){
+            sb.append("5 GHz channel preference and bandwidth limit supported.\n");
         }else{
-            sb.append("Tips: 5G channel and bandwidth lock for Android 13+ only");
+            sb.append("5 GHz settings require Android 13+.\n");
         }
+        sb.append("Enable System Framework in LSPosed and reboot.\n")
+                .append("This screen does not verify activation. Check LSPosed logs and the hotspot IP/channel.\n")
+                .append("Android 16 adaptation requires device verification; later versions depend on system internals.");
 
         TextView textView = findViewById(R.id.sample_text);
         textView.setText(sb.toString());
