@@ -5,12 +5,20 @@ plugins {
 android {
     compileSdk 36
 
+    def hotspotIp = providers.gradleProperty('softapIp').getOrElse('192.168.43.1')
+    def staticBssid = providers.gradleProperty('softapStaticBssid').getOrElse('false')
+    if (!(hotspotIp in ['192.168.43.1', '192.168.1.1']) || !(staticBssid in ['true', 'false'])) {
+        throw new GradleException('Unsupported SoftAp release variant')
+    }
+
     defaultConfig {
         applicationId "com.xhy.xp.softaphelper"
         minSdk 23
         targetSdk 33
         versionCode 1101
         versionName "1.101"
+        buildConfigField 'String', 'WIFI_HOST_IFACE_ADDR', '"' + hotspotIp + '"'
+        buildConfigField 'boolean', 'STATIC_BSSID', staticBssid
     }
 
     buildTypes {

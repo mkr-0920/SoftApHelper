@@ -24,10 +24,10 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage;
 
 public class MainHook implements IXposedHookLoadPackage {
     public static final String TAG = "SoftApHelper";
-    private static final String WIFI_HOST_IFACE_ADDR = "192.168.43.1";
+    private static final String WIFI_HOST_IFACE_ADDR = BuildConfig.WIFI_HOST_IFACE_ADDR;
     private static final int BAND_5GHZ = 2;
     private static final int CHANNEL_WIDTH_320MHZ = 11;
-    private static final boolean shouldStaticBSSID = false;
+    private static final boolean shouldStaticBSSID = BuildConfig.STATIC_BSSID;
     private static final Set<Class<?>> installedClasses = new HashSet<>();
     private static boolean watchingClasses;
     private static boolean watchingSystemLoaders;
