@@ -6,6 +6,8 @@ SoftAp type hide for Android 10+
 
 SoftAp 5G channel and bandwidth lock for Android 13+ 
 
+**v1.101 已适配 Android 16，并在一加 Ace 5（PKG110）上完成实机测试，Wi-Fi 热点与 USB 网络共享正常。**
+
 ## 功能
 1. 固定IP地址 (Android 9+)
 2. 隐藏热点类型 (Android 10+)
@@ -13,7 +15,7 @@ SoftAp 5G channel and bandwidth lock for Android 13+
 
 ## Android 16 适配与验证
 
-当前代码已针对 AOSP `android-16.0.0_r1` 的接口增加适配，不代表所有厂商 ROM 或后续 Android 版本均已验证：
+已完成 Android 16 适配，并在一加 Ace 5 上验证 Wi-Fi 热点与 USB 网络共享正常。适配实现对照 AOSP `android-16.0.0_r1`，主要改动如下：
 
 - 使用新版 Connectivity `PrivateAddressCoordinator.requestStickyDownstreamAddress` 的地址缓存候选机制，保留系统原有地址登记、冲突通知和释放流程。固定网段与上游、其他接口或保留网段冲突时使用系统分配结果。
 - USB NCM 使用 `192.168.42.1/24`。同时开启 USB 与 NCM 等共享方式时，相同网段不会被重复预留。
@@ -30,7 +32,7 @@ SoftAp 5G channel and bandwidth lock for Android 13+
 
 ### 实机验证：Android 16 / LSPosed API 102
 
-2026-10-10，OnePlus PKG110，Android 16（API 36），LSPosed 2.2.1（7912），模块 `1.101-dev`：
+测试日期：2026-10-10。设备：**一加 Ace 5（OnePlus Ace 5，PKG110）**；系统：Android 16（API 36）；框架：LSPosed 2.2.1（7912，API 102）。测试使用 `1.101-dev`，验证后的适配代码已随 **v1.101** 提交。
 
 - 修复了系统 APEX 子类加载器在 zygote 中预加载导致 Hook 遗漏的问题：读取 `SystemServerClassLoaderFactory.sLoadedPaths`，并监听后续加载器获取。仅监听 `ClassLoader.loadClass` 不足以发现这些类。
 - 支持设备 Wi-Fi 模块实际使用的 `com.android.wifi.x.android.hardware.wifi.hostapd.NetworkParams` 包名。
