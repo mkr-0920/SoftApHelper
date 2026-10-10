@@ -6,41 +6,15 @@ SoftAp type hide for Android 10+
 
 SoftAp 5G channel and bandwidth lock for Android 13+ 
 
-**v1.101 已适配 Android 16，并在一加 Ace 5（PKG110）上完成实机测试，Wi-Fi 热点与 USB 网络共享正常。**
-
 ## 功能
 1. 固定IP地址 (Android 9+)
 2. 隐藏热点类型 (Android 10+)
 3. 锁定5G信道和频宽 (Android 13+)
 
-## Android 16 适配与验证
+## 安卓16适配
+已适配安卓16，在**一加 Ace 5（PKG110）**上测试，Wi-Fi热点和USB网络共享正常。
 
-已完成 Android 16 适配，并在一加 Ace 5 上验证 Wi-Fi 热点与 USB 网络共享正常。适配实现对照 AOSP `android-16.0.0_r1`，主要改动如下：
-
-- 使用新版 Connectivity `PrivateAddressCoordinator.requestStickyDownstreamAddress` 的地址缓存候选机制，保留系统原有地址登记、冲突通知和释放流程。固定网段与上游、其他接口或保留网段冲突时使用系统分配结果。
-- USB NCM 使用 `192.168.42.1/24`。同时开启 USB 与 NCM 等共享方式时，相同网段不会被重复预留。
-- 监听相关系统类的延迟加载，支持 Connectivity 服务的 jarjar 包名。Android 15/16 新路径必须勾选 **系统框架**，只勾选 Tethering 不足以注入 Connectivity 服务。
-- 仅 Hook 已识别的 Android 13–16 `SoftApConfiguration` 构造签名；未知布局保留系统配置并输出日志。
-- 分别处理 DHCP 的 `setMetered` 和 Wi-Fi hostapd 的计费参数。这不保证所有客户端都无法识别手机热点。
-- 应用界面仅说明支持条件，不检测 Hook 是否生效。5 GHz 设置是 ACS 信道偏好和最大带宽上限，实际值取决于硬件、地区和上游 Wi-Fi 信道复用。
-
-安装后启用模块、勾选系统框架并重启。检查 LSPosed 日志中的 `Hook installed`、`Preferred address`、`Conflicting prefix` 或 `Unsupported` 信息。测试热点连续开关、客户端获取 DHCP 地址及 DNS/外网访问、切换上游、与固定网段相同的上游网络，以及多个共享接口同时开启。以太网共享也需单独验证。
-
-构建使用 Android SDK 36，应用 `targetSdk` 暂保持 33；系统进程 Hook 的适配由运行时签名和字段检测决定。JVM 回归测试覆盖冲突回退、请求登记/释放模型、Binder 请求身份和签名校验，不能替代安卓设备上的 Xposed 注入测试。
-
-对照源码：[PrivateAddressCoordinator](https://android.googlesource.com/platform/packages/modules/Connectivity/+/refs/tags/android-16.0.0_r1/staticlibs/device/com/android/net/module/util/PrivateAddressCoordinator.java)、[RoutingCoordinatorService](https://android.googlesource.com/platform/packages/modules/Connectivity/+/refs/tags/android-16.0.0_r1/staticlibs/device/com/android/net/module/util/RoutingCoordinatorService.java)、[HostapdHalAidlImp](https://android.googlesource.com/platform/packages/modules/Wifi/+/refs/tags/android-16.0.0_r1/service/java/com/android/server/wifi/HostapdHalAidlImp.java)。
-
-### 实机验证：Android 16 / LSPosed API 102
-
-测试日期：2026-10-10。设备：**一加 Ace 5（OnePlus Ace 5，PKG110）**；系统：Android 16（API 36）；框架：LSPosed 2.2.1（7912，API 102）。测试使用 `1.101-dev`，验证后的适配代码已随 **v1.101** 提交。
-
-- 修复了系统 APEX 子类加载器在 zygote 中预加载导致 Hook 遗漏的问题：读取 `SystemServerClassLoaderFactory.sLoadedPaths`，并监听后续加载器获取。仅监听 `ClassLoader.loadClass` 不足以发现这些类。
-- 支持设备 Wi-Fi 模块实际使用的 `com.android.wifi.x.android.hardware.wifi.hostapd.NetworkParams` 包名。
-- 软重启后，USB `rndis0` 固定为 `192.168.42.1/24`，电脑通过 DHCP 获取同网段地址；指定 USB 客户端源地址访问网关、外网 IP 和通过网关查询 DNS 均成功。
-- 同时开启系统 Wi-Fi 热点，`wlan2` 固定为 `192.168.43.1/24`，实际运行在 153 信道（5765 MHz）、80 MHz 带宽；hostapd 配置为 `interworking=0`。
-- Wi-Fi 客户端获得 `192.168.43.120`；指定该源地址访问网关和外网 IP 成功，指定真实目标 IP 并保留域名及 TLS SNI 的 HTTPS 请求返回 200。用户自行测试 Wi-Fi 热点，确认正常。
-- 测试电脑运行 Mihomo，DNS 查询出现 `198.18.0.0/15` 范围的 Fake-IP，因此 HTTPS 验证使用真实目标 IP，避免把代理路径与模块行为混为一谈；未修改电脑的代理设置。
-- 以上设备结果不等于所有 ROM 已验证；客户端是否仍识别为热点、以太网共享及发生网段冲突时的实际行为需要另行核验。
+测试框架：LSPosed 2.2.1（7912），API 102。
 
 ## 安卓14已知问题：
 部分安卓14系统由于存在缓存，需要手动**重新优化Tethering**，模块才能生效
@@ -80,7 +54,7 @@ wifi热点为`192.168.43.1`，同时提供了`192.168.1.1`版本（`43.1`**连�
 ### 安卓12及以上（以及部分安卓11设备）
 注意：高版本LSPosed勾选Tethering失败是正常现象，不影响插件生效
 
-系统框架（一般只钩这个就可以了，勾选Tethering是保险起见）
+系统框架（安卓15及以上，以及使用新版Tethering的设备，必须勾选；Tethering建议同时勾选）
 
 `com.google.android.networkstack.tethering.inprocess`
 
@@ -161,6 +135,20 @@ Hook点同安卓12（参数有变化，但函数名没变）
 private LinkAddress requestIpv4Address(final int scope, final boolean useLastAddress)
 ```
 
+### 安卓15
+旧版Tethering的Hook点同安卓14，新版Tethering的Hook点同安卓16。
+
+### 安卓16
+`android.net.connectivity.com.android.net.module.util.PrivateAddressCoordinator`的`requestStickyDownstreamAddress`函数。
+
+[PrivateAddressCoordinator.java](https://android.googlesource.com/platform/packages/modules/Connectivity/+/refs/tags/android-16.0.0_r1/staticlibs/device/com/android/net/module/util/PrivateAddressCoordinator.java)
+```java
+public LinkAddress requestStickyDownstreamAddress(int interfaceType, int scope,
+        IIpv4PrefixRequest request)
+```
+
+设置固定地址为缓存候选，保留系统原有的地址登记、冲突检测和释放流程。
+
 ## 隐藏热点类型
 `android.net.dhcp.DhcpServingParamsParcelExt`的`setMetered`函数。
 
@@ -176,8 +164,7 @@ private LinkAddress requestIpv4Address(final int scope, final boolean useLastAdd
     }
 ```
 
-### 安卓15
-Hook点同安卓14
+安卓16同时Hook `HostapdHalAidlImp.prepareNetworkParams`，将hostapd的计费标记设为`false`。
 
 ## 固定5G热点信道
 ### 方法1：使用本插件
