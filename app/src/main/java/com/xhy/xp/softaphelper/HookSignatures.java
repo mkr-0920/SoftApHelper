@@ -14,6 +14,18 @@ final class HookSignatures {
                 || name.equals("com.android.wifi.x.android.hardware.wifi.hostapd.NetworkParams");
     }
 
+    static boolean isApChannelUpdate(String[] types) {
+        return types.length == 7
+                && types[0].equals("com.android.server.wifi.WifiNative")
+                && types[1].equals("com.android.server.wifi.coex.CoexManager")
+                && (types[2].equals("android.content.res.Resources")
+                    || types[2].equals("android.net.wifi.util.WifiResourceCache"))
+                && types[3].equals("java.lang.String")
+                && types[4].equals("android.net.wifi.SoftApConfiguration$Builder")
+                && types[5].equals("android.net.wifi.SoftApConfiguration")
+                && types[6].equals("android.net.wifi.SoftApCapability");
+    }
+
     static boolean isSoftApConstructor(Class<?>[] types) {
         if (types.length < 24 || types.length > 26) return false;
         String[] prefix = {

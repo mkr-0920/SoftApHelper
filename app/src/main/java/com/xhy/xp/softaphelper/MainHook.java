@@ -6,7 +6,6 @@ import android.net.LinkAddress;
 import android.net.MacAddress;
 import android.net.wifi.SoftApConfiguration;
 import android.os.Build;
-import android.util.SparseIntArray;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -14,6 +13,7 @@ import java.net.InetAddress;
 import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 import de.robv.android.xposed.IXposedHookLoadPackage;
@@ -25,20 +25,20 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage;
 public class MainHook implements IXposedHookLoadPackage {
     public static final String TAG = "SoftApHelper";
     private static final String WIFI_HOST_IFACE_ADDR = BuildConfig.WIFI_HOST_IFACE_ADDR;
-    private static final int BAND_5GHZ = 2;
-    private static final int CHANNEL_WIDTH_320MHZ = 11;
     private static final boolean shouldStaticBSSID = BuildConfig.STATIC_BSSID;
     private static final Set<Class<?>> installedClasses = new HashSet<>();
     private static boolean watchingClasses;
     private static boolean watchingSystemLoaders;
-    private static final String[] MODULE_CLASSES = {
+    private static volatile String processName;
+    private static final Set<String> MODULE_CLASSES = new LinkedHashSet<>(Arrays.asList(
             "com.android.server.connectivity.tethering.TetherInterfaceStateMachine",
             "android.net.ip.IpServer", "android.net.dhcp.DhcpServingParamsParcelExt",
             "android.net.connectivity.com.android.net.module.util.PrivateAddressCoordinator",
             "com.android.net.module.util.PrivateAddressCoordinator",
             "com.android.server.wifi.HostapdHalAidlImp",
-            "com.android.server.wifi.HostapdHalHidlImp", "com.android.server.wifi.HostapdHal"
-    };
+            "com.android.server.wifi.HostapdHalHidlImp", "com.android.server.wifi.HostapdHal",
+            SoftApChannelHook.CLASS_NAME
+    ));
 
     static String addressForType(int type) {
         switch (type) {
@@ -66,7 +66,7 @@ public class MainHook implements IXposedHookLoadPackage {
     }
 
     static void log(String message) {
-        XposedBridge.log("[" + TAG + "] " + message);
+        XposedBridge.log("[" + TAG + "] [" + processName + "] " + message);
     }
 
     static void logFailure(String operation, Throwable error) {
@@ -76,6 +76,7 @@ public class MainHook implements IXposedHookLoadPackage {
 
     @Override
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam param) {
+        processName = param.processName;
         log("Loading in " + param.packageName + "/" + param.processName + ", SDK " + Build.VERSION.SDK_INT);
         // Connectivity and Wi-Fi use child class loaders. Wait for late-loaded classes too.
         try {
@@ -85,7 +86,9 @@ public class MainHook implements IXposedHookLoadPackage {
         }
         if (param.packageName.equals("android")) discoverSystemServerLoaders(param.classLoader);
         probeLoader(param.classLoader);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) installClass(SoftApConfiguration.class);
+        if (shouldStaticBSSID && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            installClass(SoftApConfiguration.class);
+        }
     }
 
     private static void probeLoader(ClassLoader loader) {
@@ -149,7 +152,7 @@ public class MainHook implements IXposedHookLoadPackage {
         XC_MethodHook callback = new XC_MethodHook() {
             @Override
             protected void afterHookedMethod(MethodHookParam param) {
-                if (param.hasThrowable() || !isWatchedName((String) param.args[0])) return;
+                if (param.hasThrowable() || !MODULE_CLASSES.contains((String) param.args[0])) return;
                 if (param.getResult() instanceof Class<?>) installClass((Class<?>) param.getResult());
             }
         };
@@ -161,17 +164,6 @@ public class MainHook implements IXposedHookLoadPackage {
             }
         }
         watchingClasses = true;
-    }
-
-    private static boolean isWatchedName(String name) {
-        return name.equals("android.net.ip.IpServer")
-                || name.equals("android.net.dhcp.DhcpServingParamsParcelExt")
-                || name.equals("com.android.server.connectivity.tethering.TetherInterfaceStateMachine")
-                || name.equals("android.net.connectivity.com.android.net.module.util.PrivateAddressCoordinator")
-                || name.equals("com.android.net.module.util.PrivateAddressCoordinator")
-                || name.equals("com.android.server.wifi.HostapdHalAidlImp")
-                || name.equals("com.android.server.wifi.HostapdHalHidlImp")
-                || name.equals("com.android.server.wifi.HostapdHal");
     }
 
     private static void installClass(Class<?> klass) {
@@ -190,9 +182,12 @@ public class MainHook implements IXposedHookLoadPackage {
                     log("Unsupported DHCP setMetered signature: " + klass.getName());
                     return;
                 }
-                hookFalseArgument(method, 0);
+                hookUnmetered(method, 0, "DHCP");
             } else if (name.equals("android.net.wifi.SoftApConfiguration")) {
-                installSoftApHook(klass);
+                installStaticBssidHook(klass);
+            } else if (name.equals(SoftApChannelHook.CLASS_NAME)
+                    && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                SoftApChannelHook.install(klass);
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
                     && name.startsWith("com.android.server.wifi.HostapdHal")) {
                 installHostapdHook(klass);
@@ -266,22 +261,14 @@ public class MainHook implements IXposedHookLoadPackage {
     }
 
     @TargetApi(Build.VERSION_CODES.TIRAMISU)
-    private static void installSoftApHook(Class<?> klass) {
+    private static void installStaticBssidHook(Class<?> klass) {
         int count = 0;
         for (Constructor<?> constructor : klass.getDeclaredConstructors()) {
             if (!HookSignatures.isSoftApConstructor(constructor.getParameterTypes())) continue;
             XposedBridge.hookMethod(constructor, new XC_MethodHook() {
                 @Override
                 protected void beforeHookedMethod(MethodHookParam param) {
-                    if (!(param.args[4] instanceof SparseIntArray) || !(param.args[21] instanceof Set<?>)) return;
-                    SparseIntArray channels = (SparseIntArray) param.args[4];
-                    Set<?> allowed = (Set<?>) param.args[21];
-                    if (shouldStaticBSSID) param.args[1] = MacAddress.fromString("aa:bb:cc:dd:ee:ff");
-                    if (channels.indexOfKey(BAND_5GHZ) >= 0 && channels.get(BAND_5GHZ) == 0 && allowed.isEmpty()) {
-                        param.args[21] = new HashSet<>(Arrays.asList(149, 153, 157, 161, 165));
-                        param.args[23] = CHANNEL_WIDTH_320MHZ;
-                        log("5 GHz ACS preference set; actual channel/bandwidth depends on hardware and upstream");
-                    }
+                    param.args[1] = MacAddress.fromString("aa:bb:cc:dd:ee:ff");
                 }
             });
             count++;
@@ -294,27 +281,28 @@ public class MainHook implements IXposedHookLoadPackage {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return;
         Method prepare = ReflectUtils.findMethod(klass, "prepareNetworkParams", boolean.class, SoftApConfiguration.class);
         if (prepare != null && HookSignatures.isHostapdNetworkParams(prepare.getReturnType().getName())) {
-            hookFalseArgument(prepare, 0);
+            hookUnmetered(prepare, 0, "hostapd");
             return;
         }
         int count = 0;
         for (Method method : klass.getDeclaredMethods()) {
             if (method.getName().equals("addAccessPoint") && method.getReturnType() == boolean.class
                     && HookSignatures.isHostapdAddAccessPoint(method.getParameterTypes())) {
-                hookFalseArgument(method, 2);
+                hookUnmetered(method, 2, "hostapd");
                 count++;
             }
         }
         if (count == 0) log("Unsupported hostapd signature: " + klass.getName());
     }
 
-    private static void hookFalseArgument(Method method, int index) {
+    private static void hookUnmetered(Method method, int index, String signal) {
         XposedBridge.hookMethod(method, new XC_MethodHook() {
             @Override
             protected void beforeHookedMethod(MethodHookParam param) {
                 param.args[index] = false;
+                log("Hook applied: " + signal + " metered=false (" + method.getName() + ")");
             }
         });
-        log("Hook installed: " + method);
+        log("Hook installed: " + signal + " metering (" + method + ")");
     }
 }

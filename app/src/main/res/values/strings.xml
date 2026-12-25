@@ -1,3 +1,8 @@
 <resources>
     <string name="app_name">SoftApHelper</string>
+    <string name="scope_instructions">Enable System Framework in LSPosed. If Tethering runs separately, enable its package too for DHCP metering and legacy fixed IP. Reboot after changing scopes.</string>
+    <string name="tethering_packages">Detected Tethering packages:</string>
+    <string name="no_tethering_packages">None of the listed packages found.</string>
+    <string name="acs_availability">5 GHz channel preferences require ACS offload. Bandwidth follows the hotspot settings.</string>
+    <string name="check_hooks">Check LSPosed logs after starting the hotspot. “Hook applied” confirms that a metering hook ran.</string>
 </resources>

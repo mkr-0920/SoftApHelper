@@ -2,19 +2,17 @@
 
 SoftAp static server IP(v4) for Android 9+
 
-SoftAp type hide for Android 10+
+SoftAp unmetered flags for Android 10+
 
-SoftAp 5G channel and bandwidth lock for Android 13+ 
+SoftAp 5 GHz ACS channel preferences for Android 13+
 
 ## 功能
 1. 固定IP地址 (Android 9+)
-2. 隐藏热点类型 (Android 10+)
-3. 锁定5G信道和频宽 (Android 13+)
+2. 隐藏热点计费标记 (Android 10+)
+3. 优先使用指定的 5 GHz 自动选信道候选 (Android 13+)
 
 ## 安卓16适配
-已适配安卓16，在**一加 Ace 5（PKG110）**上测试，Wi-Fi热点和USB网络共享正常。
-
-测试框架：LSPosed 2.2.1（7912），API 102。
+固定 IP 使用安卓 16 的 RoutingCoordinator 分配流程。此前在**一加 Ace 5（PKG110）**上用 LSPosed 2.2.1（7912，API 102）验证过 Wi-Fi 热点和 USB 网络共享可用。计费标记和 5 GHz 候选信道是否生效，需要分别查看日志并实测。
 
 ## 安卓14已知问题：
 部分安卓14系统由于存在缓存，需要手动**重新优化Tethering**，模块才能生效
@@ -24,7 +22,7 @@ LSPosed-模块-SoftApHelper-长按Tethering-重新优化-重启手机
 [图片示例](https://xhy-1252675344.cos.ap-beijing.myqcloud.com/imgs/softap-redex.jpg)
 
 ## 注意
-**网络前缀冲突**会导致网络连接失败（`Android 10`及以下）或仍使用随机IP（`Android 11`及以上，日志提示`isConflictPrefix`）。
+**网络前缀冲突**会导致网络连接失败（`Android 10`及以下），或退回系统分配的地址（`Android 11`及以上，日志提示前缀冲突）。
 
 wifi热点为`192.168.43.1`，同时提供了`192.168.1.1`版本（`43.1`**连不上的先试试这个**）。
 
@@ -39,10 +37,6 @@ wifi热点为`192.168.43.1`，同时提供了`192.168.1.1`版本（`43.1`**连�
 | P2P       | 192.168.49.1                   |
 | ETHERNET  | 192.168.45.1                   |
 
-安卓13+开启5G热点时，如果未指定5G信道(未指定单个channel或者使用allowedAcsChannels)，模块将锁定频段为`149,153,157,161,165`，最大频宽为`320MHZ`(受硬件限制，实际可能只有`80MHZ`)。
-
-如果需要锁定频段为其他范围（比如`36,40,44`），请使用[VPNHotspot](https://github.com/Mygod/VPNHotspot)，填写`5 GHz ACS 可选频段`。
-
 ## 下载
 [Release](https://github.com/XhyEax/SoftApHelper/releases)
 
@@ -52,20 +46,21 @@ wifi热点为`192.168.43.1`，同时提供了`192.168.1.1`版本（`43.1`**连�
 系统框架
 
 ### 安卓12及以上（以及部分安卓11设备）
-注意：高版本LSPosed勾选Tethering失败是正常现象，不影响插件生效
+先勾选 **系统框架**：新版 RoutingCoordinator 路径的固定 IP、Wi-Fi 的 hostapd 计费标记和 5 GHz 候选信道都在此处理。
 
-系统框架（安卓15及以上，以及使用新版Tethering的设备，必须勾选；Tethering建议同时勾选）
+当 Tethering 在独立进程运行时，还需勾选实际运行的 Tethering 包，以覆盖 **DHCP 计费标记**和仍走旧版 IpServer 路径的**固定 IP**。如果 LSPosed 无法勾选该包，请分别检查这两项是否生效；系统框架侧生效不能证明独立进程侧也生效。常见包名：
 
-`com.google.android.networkstack.tethering.inprocess`
+- `com.google.android.networkstack.tethering.inprocess`
+- `com.android.networkstack.tethering.inprocess`
+- `com.google.android.networkstack.tethering`
+- `com.android.networkstack.tethering`
 
-`com.android.networkstack.tethering.inprocess`
-
-`com.google.android.networkstack.tethering`
-
-`com.android.networkstack.tethering`
+修改作用域后重启设备。
 
 ## 连接测试&问题反馈
-开启热点后，手机端使用`ifconfig`命令查看IP（或usb连接电脑后，进入`adb shell`执行）。或使用其他机器连接热点后，`ping 192.168.43.1`。
+开启热点后，查看客户端实际获得的网关：默认 Wi-Fi 为 `192.168.43.1`（另一版本为 `192.168.1.1`），USB 为 `192.168.42.1`。也可进入手机的 `adb shell`，用 `ifconfig` 查看共享接口地址。
+
+在 LSPosed 日志中，`Hook installed` 表示注册，`Hook applied: DHCP` 和 `Hook applied: hostapd` 分别表示对应进程执行了计费标记 Hook。5 GHz 日志记录候选列表或跳过原因；实际信道和频宽以客户端或手机的 Wi-Fi 诊断信息为准。
 
 如果插件未生效，作用域可尝试勾选更多包名包含`networkstack.tethering`的应用。
 
@@ -149,7 +144,7 @@ public LinkAddress requestStickyDownstreamAddress(int interfaceType, int scope,
 
 设置固定地址为缓存候选，保留系统原有的地址登记、冲突检测和释放流程。
 
-## 隐藏热点类型
+## 隐藏热点计费标记
 `android.net.dhcp.DhcpServingParamsParcelExt`的`setMetered`函数。
 
 ```java
@@ -164,13 +159,11 @@ public LinkAddress requestStickyDownstreamAddress(int interfaceType, int scope,
     }
 ```
 
-安卓16同时Hook `HostapdHalAidlImp.prepareNetworkParams`，将hostapd的计费标记设为`false`。
+安卓 16 同时 Hook `HostapdHalAidlImp.prepareNetworkParams`，将 hostapd 的计费标记设为 `false`。这两处是独立信号，客户端仍可能有自己的流量计费设置。
 
-## 固定5G热点信道
+## 5 GHz 热点信道
 ### 方法1：使用本插件
-（TODO）安卓12及以下：指定AP频段为特定信道。
-
-安卓13+：如果开启5G热点时，未指定5G信道(单个channel或者allowedAcsChannels)，锁定频段为`149,153,157,161,165`，频宽为`320MHZ`(受硬件限制，实际可能只有`80MHZ`)。
+安卓 13 及以上：启动热点时，如果 5 GHz 仍是自动选信道、没有配置 ACS 候选，且设备支持 ACS offload，模块会在 `149,153,157,161,165` 中选出当前设备、地区、厂商和共存条件允许的候选。也适用于包含 5 GHz 的混合频段配置；不会强制选 5 GHz。没有可用候选时沿用系统选择。频宽沿用原有的自动值或显式上限。
 
 ### 方法2：使用VPNHotspot
 使用[VPNHotspot](https://github.com/Mygod/VPNHotspot)设置系统热点配置。

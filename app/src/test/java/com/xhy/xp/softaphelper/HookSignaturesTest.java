@@ -46,6 +46,19 @@ public class HookSignaturesTest {
         assertFalse(HookSignatures.isHostapdAddAccessPoint(new Class<?>[]{String.class,
                 SoftApConfiguration.class, int.class, Runnable.class}));
     }
+
+    @Test public void apChannelUpdateAcceptsTheTwoVerifiedResourceTypes() {
+        String[] types = {"com.android.server.wifi.WifiNative", "com.android.server.wifi.coex.CoexManager",
+                "android.content.res.Resources", "java.lang.String",
+                "android.net.wifi.SoftApConfiguration$Builder", "android.net.wifi.SoftApConfiguration",
+                "android.net.wifi.SoftApCapability"};
+        assertTrue(HookSignatures.isApChannelUpdate(types));
+        types[2] = "android.net.wifi.util.WifiResourceCache";
+        assertTrue(HookSignatures.isApChannelUpdate(types));
+        types[4] = "android.net.wifi.SoftApConfiguration";
+        assertFalse(HookSignatures.isApChannelUpdate(types));
+        assertFalse(HookSignatures.isApChannelUpdate(Arrays.copyOf(types, 6)));
+    }
     @Test public void recognizesPrefetchedNetworkServiceJarsOnly() {
         assertTrue(HookSignatures.isNetworkServiceJar("/apex/com.android.tethering/javalib/service-connectivity.jar"));
         assertTrue(HookSignatures.isNetworkServiceJar("/apex/com.android.wifi/javalib/service-wifi.jar"));
